@@ -95,8 +95,10 @@ static RD_UNUSED void rd_avg_add(rd_avg_t *ra, int64_t v) {
 
 /**
  * @brief Calculate the average
+ * @returns the calculated average.
  */
-static RD_UNUSED void rd_avg_calc(rd_avg_t *ra, rd_ts_t now) {
+static RD_UNUSED int64_t rd_avg_calc(rd_avg_t *ra, rd_ts_t now) {
+        int64_t avg;
         mtx_lock(&ra->ra_lock);
         if (ra->ra_type == RD_AVG_GAUGE) {
                 if (ra->ra_v.cnt)
@@ -113,7 +115,9 @@ static RD_UNUSED void rd_avg_calc(rd_avg_t *ra, rd_ts_t now) {
 
                 ra->ra_v.start = elapsed;
         }
+        avg = ra->ra_v.avg;
         mtx_unlock(&ra->ra_lock);
+        return avg;
 }
 
 
