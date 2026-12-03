@@ -1097,24 +1097,20 @@ static void rd_kafka_broker_timeout_scan(rd_kafka_broker_t *rkb, rd_ts_t now) {
                          rkb->rkb_rk->rk_conf.socket_max_fails &&
                      rkb->rkb_state >= RD_KAFKA_BROKER_STATE_UP)) {
                         char rttinfo[32];
+                        int64_t avg_rtt, avg_rtt_current;
                         /* Print average RTT (if avail) to help diagnose. */
-                        rd_avg_calc(&rkb->rkb_avg_rtt, now);
-                        rd_avg_calc(
+                        avg_rtt         = rd_avg_calc(&rkb->rkb_avg_rtt, now);
+                        avg_rtt_current = rd_avg_calc(
                             &rkb->rkb_telemetry.rd_avg_current.rkb_avg_rtt,
                             now);
-                        if (rkb->rkb_avg_rtt.ra_v.avg)
+                        if (avg_rtt)
                                 rd_snprintf(rttinfo, sizeof(rttinfo),
                                             " (average rtt %.3fms)",
-                                            (float)(rkb->rkb_avg_rtt.ra_v.avg /
-                                                    1000.0f));
-                        else if (rkb->rkb_telemetry.rd_avg_current.rkb_avg_rtt
-                                     .ra_v.avg)
-                                rd_snprintf(
-                                    rttinfo, sizeof(rttinfo),
-                                    " (average rtt %.3fms)",
-                                    (float)(rkb->rkb_telemetry.rd_avg_current
-                                                .rkb_avg_rtt.ra_v.avg /
-                                            1000.0f));
+                                            (float)(avg_rtt / 1000.0f));
+                        else if (avg_rtt_current)
+                                rd_snprintf(rttinfo, sizeof(rttinfo),
+                                            " (average rtt %.3fms)",
+                                            (float)(avg_rtt_current / 1000.0f));
                         else
                                 rttinfo[0] = 0;
                         rd_kafka_broker_planned_fail(
