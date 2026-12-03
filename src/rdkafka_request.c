@@ -4496,6 +4496,13 @@ static int rd_kafka_handle_Produce_error(rd_kafka_broker_t *rkb,
                 RD_KAFKA_ERR_ACTION_MSG_POSSIBLY_PERSISTED,
             RD_KAFKA_RESP_ERR__TRANSPORT,
 
+            /* The broker was decommissioned (e.g. by a re-bootstrap
+             * sequence) while the request was in flight: like a transport
+             * failure, the broker may have appended the messages. */
+            RD_KAFKA_ERR_ACTION_REFRESH |
+                RD_KAFKA_ERR_ACTION_MSG_POSSIBLY_PERSISTED,
+            RD_KAFKA_RESP_ERR__DESTROY_BROKER,
+
             RD_KAFKA_ERR_ACTION_REFRESH | RD_KAFKA_ERR_ACTION_MSG_NOT_PERSISTED,
             RD_KAFKA_RESP_ERR_UNKNOWN_TOPIC_OR_PART,
 
@@ -4615,13 +4622,16 @@ static int rd_kafka_handle_Produce_error(rd_kafka_broker_t *rkb,
                                                            perr->err);
 
                         /* We can't be certain the request wasn't
-                         * sent in case of transport failure,
-                         * so the ERR__TRANSPORT case will need
-                         * the retry count to be increased,
+                         * sent in case of transport failure or
+                         * of the broker being decommissioned,
+                         * so the ERR__TRANSPORT and ERR__DESTROY_BROKER
+                         * cases will need the retry count to be increased
+                         * (unless the request was not sent, see below).
                          * In case of certain other errors we want to
                          * avoid retrying for the duration of the
                          * message.timeout.ms to speed up error propagation. */
                         if (perr->err != RD_KAFKA_RESP_ERR__TRANSPORT &&
+                            perr->err != RD_KAFKA_RESP_ERR__DESTROY_BROKER &&
                             perr->err != RD_KAFKA_RESP_ERR_KAFKA_STORAGE_ERROR)
                                 perr->incr_retry = 0;
                 }
