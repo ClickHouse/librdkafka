@@ -1251,10 +1251,6 @@ static void rd_kafka_destroy_app(rd_kafka_t *rk, int flags) {
         rd_atomic32_set(&rk->rk_terminate,
                         flags | RD_KAFKA_DESTROY_F_TERMINATE);
 
-        /* Wake up calls waiting for metadata cache changes and wait
-         * for them to return before the cache and rk are destroyed. */
-        rd_kafka_metadata_cache_wait_terminate(rk);
-
         rd_kafka_dbg(rk, GENERIC, "TERMINATE", "Interrupting timers");
         rd_kafka_wrlock(rk);
         thrd = rk->rk_thread;
@@ -2529,6 +2525,17 @@ static int rd_kafka_thread_main(void *arg) {
 
         rd_kafka_dbg(rk, GENERIC, "TERMINATE",
                      "Internal main thread terminating");
+
+        /* Wake up calls waiting for metadata cache changes and wait
+         * for them to return before the cache and rk are destroyed.
+         * This must be done by this thread, before
+         * rd_kafka_destroy_internal(): the terminate flag set by
+         * rd_kafka_destroy_app() lets this thread leave its loop at
+         * any time, so a drain done by the application thread could
+         * use the cache lock and condvar after they are destroyed,
+         * and the registered calls could still use the cache and rk
+         * while they are being destroyed. */
+        rd_kafka_metadata_cache_wait_terminate(rk);
 
         if (rd_kafka_is_idempotent(rk))
                 rd_kafka_idemp_term(rk);
@@ -3938,13 +3945,8 @@ static void rd_kafka_share_record_poll_end(rd_kafka_t *rk) {
 
         end = rd_clock();
 
-        /* max.poll.interval.ms enforcement: record the poll time and, if the
-         * interval had been exceeded, expedite the next heartbeat to rejoin. */
+        /* max.poll.interval.ms enforcement: record the poll time. */
         rd_atomic64_set(&rk->rk_ts_last_poll, end);
-        if (unlikely(rk->rk_cgrp && rk->rk_cgrp->rkcg_flags &
-                                        RD_KAFKA_CGRP_F_MAX_POLL_EXCEEDED))
-                rd_kafka_cgrp_consumer_expedite_next_heartbeat(
-                    rk->rk_cgrp, "app polled after poll interval exceeded");
 
         /* The remaining work is telemetry sampling only. */
         if (!rk->rk_conf.enable_metrics_push)
@@ -5623,7 +5625,7 @@ rd_kafka_resp_err_t rd_kafka_query_watermark_offsets(rd_kafka_t *rk,
             rd_kafka_topic_partition_list_add(partitions, topic, partition);
 
         rd_list_init(&leaders, partitions->cnt,
-                     (void *)rd_kafka_partition_leader_destroy);
+                     rd_kafka_partition_leader_destroy_free);
 
         err = rd_kafka_topic_partition_list_query_leaders(rk, partitions,
                                                           &leaders, timeout_ms);
@@ -5803,7 +5805,7 @@ rd_kafka_offsets_for_times(rd_kafka_t *rk,
                 return RD_KAFKA_RESP_ERR__INVALID_ARG;
 
         rd_list_init(&leaders, offsets->cnt,
-                     (void *)rd_kafka_partition_leader_destroy);
+                     rd_kafka_partition_leader_destroy_free);
 
         err = rd_kafka_topic_partition_list_query_leaders(rk, offsets, &leaders,
                                                           timeout_ms);
