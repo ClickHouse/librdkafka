@@ -1251,10 +1251,6 @@ static void rd_kafka_destroy_app(rd_kafka_t *rk, int flags) {
         rd_atomic32_set(&rk->rk_terminate,
                         flags | RD_KAFKA_DESTROY_F_TERMINATE);
 
-        /* Wake up calls waiting for metadata cache changes and wait
-         * for them to return before the cache and rk are destroyed. */
-        rd_kafka_metadata_cache_wait_terminate(rk);
-
         rd_kafka_dbg(rk, GENERIC, "TERMINATE", "Interrupting timers");
         rd_kafka_wrlock(rk);
         thrd = rk->rk_thread;
@@ -2529,6 +2525,17 @@ static int rd_kafka_thread_main(void *arg) {
 
         rd_kafka_dbg(rk, GENERIC, "TERMINATE",
                      "Internal main thread terminating");
+
+        /* Wake up calls waiting for metadata cache changes and wait
+         * for them to return before the cache and rk are destroyed.
+         * This must be done by this thread, before
+         * rd_kafka_destroy_internal(): the terminate flag set by
+         * rd_kafka_destroy_app() lets this thread leave its loop at
+         * any time, so a drain done by the application thread could
+         * use the cache lock and condvar after they are destroyed,
+         * and the registered calls could still use the cache and rk
+         * while they are being destroyed. */
+        rd_kafka_metadata_cache_wait_terminate(rk);
 
         if (rd_kafka_is_idempotent(rk))
                 rd_kafka_idemp_term(rk);

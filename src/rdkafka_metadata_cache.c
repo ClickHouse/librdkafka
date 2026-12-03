@@ -982,11 +982,12 @@ void rd_kafka_metadata_cache_wait_end(rd_kafka_t *rk) {
  * @brief Wake up calls waiting in rd_kafka_metadata_cache_wait_change()
  *        and wait for all registered calls to return.
  *
- * @remark Must be called after the terminate flag is set.
+ * @remark Must be called after the terminate flag is set,
+ *         before the metadata cache is destroyed.
  *
  * @locks none
  * @locks_acquired rkmc_cnd_lock
- * @locality application thread calling rd_kafka_destroy()
+ * @locality rdkafka main thread, before rd_kafka_destroy_internal()
  */
 void rd_kafka_metadata_cache_wait_terminate(rd_kafka_t *rk) {
         rd_assert(rd_kafka_terminating(rk));
