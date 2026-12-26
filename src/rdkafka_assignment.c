@@ -276,11 +276,19 @@ static void rd_kafka_assignment_handle_OffsetFetch(rd_kafka_t *rk,
                 return; /* retrying */
         }
 
+        /* Reconnecting to the coordinator failed: retry like for
+         * ERR__TRANSPORT, no one else sends this query again. */
+        if (!offsets && allow_retry &&
+            (err == RD_KAFKA_RESP_ERR__RESOLVE ||
+             err == RD_KAFKA_RESP_ERR__AUTHENTICATION) &&
+            rd_kafka_buf_retry(rkb, request))
+                return;
+
         rd_free(req_assignment_version);
 
         /* offsets may be NULL for certain errors, such
          * as ERR__TRANSPORT. */
-        if (!offsets && !allow_retry) {
+        if (!offsets) {
                 rd_dassert(err);
                 if (!err)
                         err = RD_KAFKA_RESP_ERR__NO_OFFSET;
